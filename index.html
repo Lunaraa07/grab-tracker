@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hustle Todayy 💖</title>
+
+<!-- PWA-like feel -->
+<meta name="theme-color" content="#ff66b2">
+<meta name="apple-mobile-web-app-capable" content="yes">
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body {
+  font-family: 'Segoe UI', sans-serif;
+  margin: 0;
+  background: linear-gradient(135deg,#ffe6f0,#fff5f8);
+}
+
+.header {
+  text-align: center;
+  padding: 20px;
+  background:#ff66b2;
+  color:white;
+  border-bottom-left-radius:30px;
+  border-bottom-right-radius:30px;
+}
+
+.ribbon {
+  background:#ff3385;
+  display:inline-block;
+  padding:5px 12px;
+  border-radius:20px;
+  font-size:12px;
+}
+
+.container {padding:15px; max-width:500px; margin:auto;}
+
+.card {
+  background:white;
+  padding:15px;
+  border-radius:20px;
+  box-shadow:0 5px 12px rgba(0,0,0,0.1);
+  margin-bottom:15px;
+}
+
+input {
+  width:100%; padding:12px; margin:6px 0;
+  border-radius:12px; border:1px solid #ddd;
+}
+
+button {
+  width:100%; padding:12px;
+  background:#ff66b2; color:white;
+  border:none; border-radius:12px;
+}
+
+.order {
+  background:white; padding:12px;
+  border-radius:12px; margin-top:10px;
+  border-left:5px solid #ff66b2;
+  position:relative;
+  animation: pop 0.3s ease;
+}
+
+@keyframes pop {
+  from{transform:scale(0.9); opacity:0}
+  to{transform:scale(1); opacity:1}
+}
+
+.delete {
+  position:absolute; right:10px; top:10px;
+  background:red; color:white; border:none;
+  border-radius:6px; padding:4px 8px;
+}
+
+.fab {
+  position:fixed; bottom:20px; right:20px;
+  background:#ff3385; color:white;
+  width:60px; height:60px;
+  border-radius:50%; display:flex;
+  align-items:center; justify-content:center;
+  font-size:30px; cursor:pointer;
+  box-shadow:0 4px 10px rgba(0,0,0,0.2);
+}
+
+.hidden {display:none}
+
+.lock {
+  position:fixed; inset:0;
+  background:#ffe6f0;
+  display:flex; align-items:center; justify-content:center;
+  flex-direction:column;
+}
+
+</style>
+</head>
+
+<body>
+
+<div id="lockScreen" class="lock">
+  <h2>Enter PIN 💖</h2>
+  <input type="password" id="pin" placeholder="PIN">
+  <button onclick="unlock()">Unlock</button>
+</div>
+
+<div id="app" class="hidden">
+
+<div class="header">
+  <h1>Hustle Todayy 💖</h1>
+  <div class="ribbon">Stay cute & productive 🎀</div>
+</div>
+
+<div class="container">
+
+<div class="card hidden" id="formCard">
+  <input type="datetime-local" id="datetime">
+  <input type="text" id="destination" placeholder="Destination 🚗">
+  <input type="number" id="amount" placeholder="Amount RM 💰">
+  <button onclick="addOrder()">Save</button>
+</div>
+
+<div class="card">
+  <canvas id="chart"></canvas>
+</div>
+
+<div class="card" id="total">Total RM 0</div>
+
+<div id="list"></div>
+
+</div>
+
+<div class="fab" onclick="toggleForm()">+</div>
+
+</div>
+
+<script>
+let orders = JSON.parse(localStorage.getItem("orders")) || [];
+let PIN = "1234";
+
+function unlock(){
+  if(document.getElementById("pin").value===PIN){
+    document.getElementById("lockScreen").style.display="none";
+    document.getElementById("app").classList.remove("hidden");
+    render();
+  } else alert("Wrong PIN");
+}
+
+function save(){
+  localStorage.setItem("orders", JSON.stringify(orders));
+}
+
+function toggleForm(){
+  document.getElementById("formCard").classList.toggle("hidden");
+}
+
+function addOrder(){
+  let dt = document.getElementById("datetime").value || new Date().toISOString();
+  let dest = document.getElementById("destination").value;
+  let amt = parseFloat(document.getElementById("amount").value);
+
+  if(!dest||!amt) return alert("Fill all!");
+
+  orders.push({datetime:dt,destination:dest,amount:amt});
+  save();
+  scheduleReminder(dt,dest);
+
+  document.getElementById("destination").value="";
+  document.getElementById("amount").value="";
+
+  render();
+}
+
+function deleteOrder(i){
+  orders.splice(i,1);
+  save(); render();
+}
+
+function render(){
+  let list=document.getElementById("list"); list.innerHTML="";
+
+  let sorted=[...orders].sort((a,b)=>new Date(b.datetime)-new Date(a.datetime));
+
+  let total=0;
+  let daily={};
+
+  sorted.forEach((o,i)=>{
+    total+=o.amount;
+    let d=new Date(o.datetime);
+    let key=d.toLocaleDateString();
+    daily[key]=(daily[key]||0)+o.amount;
+
+    list.innerHTML+=`
+    <div class="order">
+      <button class="delete" onclick="deleteOrder(${i})">X</button>
+      <div><b>${d.toLocaleDateString()} | ${d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</b></div>
+      <div>${o.destination}</div>
+      <div>RM ${o.amount.toFixed(2)}</div>
+    </div>`;
+  });
+
+  document.getElementById("total").innerText="Total RM "+total.toFixed(2);
+
+  drawChart(daily);
+}
+
+function drawChart(data){
+  let ctx=document.getElementById('chart');
+  new Chart(ctx,{
+    type:'line',
+    data:{
+      labels:Object.keys(data),
+      datasets:[{data:Object.values(data)}]
+    }
+  });
+}
+
+function scheduleReminder(dt,dest){
+  let diff=new Date(dt)-new Date();
+  if(diff>0){
+    setTimeout(()=>alert("🚗 Pickup: "+dest),diff);
+  }
+}
+
+</script>
+
+</body>
+</html>
